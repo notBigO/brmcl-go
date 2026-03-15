@@ -1,0 +1,1440 @@
+{
+    "info": {
+      "name": "Bengaluru Metro Ticketing Platform",
+      "_postman_id": "bmrc-metro-api-collection-2024",
+      "description": "Complete API collection for the Bengaluru Metro (BMRC / Namma Metro) Ticketing Platform.\n\n**Base URL:** `http://localhost:8080`\n\n## Setup Instructions\n1. Start the server: `make docker-up && make seed && make run`\n2. Run **Auth → Register Customer** to create your account\n3. Run **Auth → Login** — the `access_token` auto-saves to `{{token}}`\n4. Run **Auth → Wallet Top-up** to add balance before booking\n5. Run **Stations → Get All Stations** to find station IDs\n6. Run **Schedules → Search Schedules** with real station IDs\n7. Copy a `schedule_id` and run **Tickets → Book Ticket**\n\n## Pre-set Variables\n| Variable | Value |\n|---|---|\n| `base_url` | `http://localhost:8080` |\n| `token` | Auto-set on login |\n| `refresh_token` | Auto-set on login |\n| `ticket_id` | Auto-set on book |\n| `schedule_id` | Set manually from search results |\n| `station_id` | Set manually from stations list |\n| `sos_id` | Auto-set on SOS raise |",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+      { "key": "base_url",      "value": "http://localhost:8080", "type": "string" },
+      { "key": "token",         "value": "",                      "type": "string" },
+      { "key": "refresh_token", "value": "",                      "type": "string" },
+      { "key": "ticket_id",     "value": "",                      "type": "string" },
+      { "key": "schedule_id",   "value": "",                      "type": "string" },
+      { "key": "station_id",    "value": "",                      "type": "string" },
+      { "key": "sos_id",        "value": "",                      "type": "string" },
+      { "key": "train_id",      "value": "",                      "type": "string" }
+    ],
+    "item": [
+  
+      {
+        "name": "🏥 Health",
+        "description": "Server health and readiness probes. No authentication required.",
+        "item": [
+          {
+            "name": "Health Check",
+            "request": {
+              "method": "GET",
+              "url": { "raw": "{{base_url}}/health", "host": ["{{base_url}}"], "path": ["health"] },
+              "description": "Returns server status, service name, and uptime."
+            },
+            "response": []
+          },
+          {
+            "name": "Readiness Check",
+            "request": {
+              "method": "GET",
+              "url": { "raw": "{{base_url}}/ready", "host": ["{{base_url}}"], "path": ["ready"] },
+              "description": "Kubernetes-style readiness probe."
+            },
+            "response": []
+          }
+        ]
+      },
+  
+      {
+        "name": "🔐 Auth",
+        "description": "Registration, login, token management, profile, and wallet operations.",
+        "item": [
+  
+          {
+            "name": "Register – Customer",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.tokens) {",
+                    "  pm.collectionVariables.set('token', res.data.tokens.access_token);",
+                    "  pm.collectionVariables.set('refresh_token', res.data.tokens.refresh_token);",
+                    "  console.log('✅ Registered & tokens saved');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/register", "host": ["{{base_url}}"], "path": ["api","v1","auth","register"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"name\": \"Ravi Kumar\",\n  \"email\": \"ravi.kumar@example.com\",\n  \"phone\": \"9876543210\",\n  \"password\": \"SecurePass@123\",\n  \"role\": \"customer\"\n}"
+              },
+              "description": "Create a new customer account. Role defaults to `customer` if omitted.\n\nPossible roles: `customer`, `station_manager`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Register – Station Manager",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.tokens) {",
+                    "  pm.collectionVariables.set('manager_token', res.data.tokens.access_token);",
+                    "  console.log('✅ Manager registered');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/register", "host": ["{{base_url}}"], "path": ["api","v1","auth","register"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"name\": \"Priya Sharma\",\n  \"email\": \"priya.sharma@bmrc.in\",\n  \"phone\": \"9123456780\",\n  \"password\": \"Manager@BMRC2024\",\n  \"role\": \"station_manager\"\n}"
+              },
+              "description": "Register a station manager account. Manager role grants access to `/api/v1/manager/*` routes."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Login",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.tokens) {",
+                    "  pm.collectionVariables.set('token', res.data.tokens.access_token);",
+                    "  pm.collectionVariables.set('refresh_token', res.data.tokens.refresh_token);",
+                    "  console.log('✅ Logged in. Token expires in ' + res.data.tokens.expires_in + 's');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api","v1","auth","login"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"email\": \"ravi.kumar@example.com\",\n  \"password\": \"SecurePass@123\"\n}"
+              },
+              "description": "Authenticates user and returns JWT access + refresh tokens.\n\n**Test accounts (post-seed):**\n- Admin: `admin@bengalurumetro.in` / `Admin@BMRC2024`\n- Manager: `manager.majestic@bengalurumetro.in` / `Manager@BMRC2024`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Login – Admin",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.tokens) {",
+                    "  pm.collectionVariables.set('admin_token', res.data.tokens.access_token);",
+                    "  console.log('✅ Admin logged in');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api","v1","auth","login"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"email\": \"admin@bengalurumetro.in\",\n  \"password\": \"Admin@BMRC2024\"\n}"
+              },
+              "description": "Login as the seeded admin user."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Login – Station Manager",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.tokens) {",
+                    "  pm.collectionVariables.set('manager_token', res.data.tokens.access_token);",
+                    "  console.log('✅ Manager logged in');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api","v1","auth","login"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"email\": \"manager.majestic@bengalurumetro.in\",\n  \"password\": \"Manager@BMRC2024\"\n}"
+              },
+              "description": "Login as the seeded Majestic station manager."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Refresh Token",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('token', res.data.access_token);",
+                    "  pm.collectionVariables.set('refresh_token', res.data.refresh_token);",
+                    "  console.log('✅ Tokens rotated');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/refresh", "host": ["{{base_url}}"], "path": ["api","v1","auth","refresh"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+              },
+              "description": "Exchange refresh token for a new access + refresh token pair. Old refresh token is revoked (rotation)."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get My Profile",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/me", "host": ["{{base_url}}"], "path": ["api","v1","auth","me"] },
+              "description": "Returns the authenticated user's profile including wallet balance."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Wallet Top-up",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/auth/wallet/topup", "host": ["{{base_url}}"], "path": ["api","v1","auth","wallet","topup"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"amount\": 500\n}"
+              },
+              "description": "Add money to the Namma Metro wallet. Max ₹5000 per top-up.\n\nWallet is debited on booking and refunded on cancellation."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Change Password",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/auth/change-password", "host": ["{{base_url}}"], "path": ["api","v1","auth","change-password"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"old_password\": \"SecurePass@123\",\n  \"new_password\": \"NewSecurePass@456\"\n}"
+              },
+              "description": "Change password. All existing sessions are revoked on success."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Logout",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/auth/logout", "host": ["{{base_url}}"], "path": ["api","v1","auth","logout"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+              },
+              "description": "Invalidates the access token (blacklisted in Redis) and revokes the refresh token."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🚇 Stations",
+        "description": "Browse Bangalore Metro stations by line. All requests require authentication.",
+        "item": [
+  
+          {
+            "name": "Get All Stations",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.length > 0) {",
+                    "  const majestic = res.data.find(s => s.name === 'Majestic' && s.line === 'purple');",
+                    "  if (majestic) {",
+                    "    pm.collectionVariables.set('station_id', majestic.id);",
+                    "    console.log('✅ station_id set to Majestic (Purple): ' + majestic.id);",
+                    "  }",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/stations",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","stations"]
+              },
+              "description": "Returns all active stations across all lines, ordered by line then sequence.\n\nResponse is cached in Redis for 10 minutes."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Purple Line Stations",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.length > 0) {",
+                    "  const majestic = res.data.find(s => s.name === 'Majestic');",
+                    "  const whitefield = res.data.find(s => s.name && s.name.includes('Whitefield'));",
+                    "  if (majestic) {",
+                    "    pm.collectionVariables.set('purple_majestic_id', majestic.id);",
+                    "    console.log('Majestic (Purple) ID: ' + majestic.id);",
+                    "  }",
+                    "  if (whitefield) {",
+                    "    pm.collectionVariables.set('purple_whitefield_id', whitefield.id);",
+                    "    console.log('Whitefield ID: ' + whitefield.id);",
+                    "  }",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/stations?line=purple",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","stations"],
+                "query": [{ "key": "line", "value": "purple" }]
+              },
+              "description": "Purple Line (East-West): **Challaghatta ↔ Whitefield (Kadugodi)**\n28 stations including Mysuru Road, Majestic, MG Road, Indiranagar, Whitefield.\n\nAuto-saves `purple_majestic_id` and `purple_whitefield_id`."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Green Line Stations",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.length > 0) {",
+                    "  const majestic = res.data.find(s => s.name === 'Majestic');",
+                    "  const silk = res.data.find(s => s.name === 'Silk Institute');",
+                    "  if (majestic) {",
+                    "    pm.collectionVariables.set('green_majestic_id', majestic.id);",
+                    "    console.log('Majestic (Green) ID: ' + majestic.id);",
+                    "  }",
+                    "  if (silk) {",
+                    "    pm.collectionVariables.set('green_silk_id', silk.id);",
+                    "    console.log('Silk Institute ID: ' + silk.id);",
+                    "  }",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/stations?line=green",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","stations"],
+                "query": [{ "key": "line", "value": "green" }]
+              },
+              "description": "Green Line (North-South): **Nagasandra ↔ Silk Institute**\n28 stations including Peenya, Yeshwanthpur, Majestic, KR Market, Jayanagar, JP Nagar.\n\nAuto-saves `green_majestic_id` and `green_silk_id`."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🕐 Schedules",
+        "description": "Search and view train schedules. Fare is calculated using the BMRC slab system.",
+        "item": [
+  
+          {
+            "name": "Search Schedules – Majestic to Whitefield",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.length > 0) {",
+                    "  pm.collectionVariables.set('schedule_id', res.data[0].id);",
+                    "  console.log('✅ schedule_id set: ' + res.data[0].id);",
+                    "  console.log('Departure: ' + res.data[0].departure_time);",
+                    "  console.log('Fare: ₹' + res.data[0].estimated_fare);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/schedules/search?source_station_id={{purple_majestic_id}}&dest_station_id={{purple_whitefield_id}}&travel_date=2026-03-15&passenger_count=1",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","schedules","search"],
+                "query": [
+                  { "key": "source_station_id", "value": "{{purple_majestic_id}}", "description": "Run 'Get Purple Line Stations' first to populate this" },
+                  { "key": "dest_station_id",   "value": "{{purple_whitefield_id}}", "description": "Run 'Get Purple Line Stations' first to populate this" },
+                  { "key": "travel_date",        "value": "2026-03-15", "description": "Date in YYYY-MM-DD format (today or future)" },
+                  { "key": "passenger_count",    "value": "1" }
+                ]
+              },
+              "description": "Search available schedules between two stations on a given date.\n\n**Note:** Run 'Get Purple Line Stations' first to auto-populate `{{purple_majestic_id}}` and `{{purple_whitefield_id}}`, or paste station IDs directly.\n\nReturns list of trains with departure time, platform, available seats, and BMRC fare."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Search Schedules – Majestic to Silk Institute (Green)",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data && res.data.length > 0) {",
+                    "  pm.collectionVariables.set('schedule_id_green', res.data[0].id);",
+                    "  console.log('✅ Green schedule_id: ' + res.data[0].id);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/schedules/search?source_station_id={{green_majestic_id}}&dest_station_id={{green_silk_id}}&travel_date=2026-03-15&passenger_count=2",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","schedules","search"],
+                "query": [
+                  { "key": "source_station_id", "value": "{{green_majestic_id}}" },
+                  { "key": "dest_station_id",   "value": "{{green_silk_id}}" },
+                  { "key": "travel_date",        "value": "2026-03-15" },
+                  { "key": "passenger_count",    "value": "2" }
+                ]
+              },
+              "description": "Search Green Line: Majestic → Silk Institute (South). ~27 stations, Fare: ₹60."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Search Schedules – Manual Station IDs",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/schedules/search?source_station_id=PASTE_SOURCE_ID&dest_station_id=PASTE_DEST_ID&travel_date=2026-03-15&passenger_count=1",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","schedules","search"],
+                "query": [
+                  { "key": "source_station_id", "value": "PASTE_SOURCE_ID" },
+                  { "key": "dest_station_id",   "value": "PASTE_DEST_ID" },
+                  { "key": "travel_date",        "value": "2026-03-15" },
+                  { "key": "passenger_count",    "value": "1" }
+                ]
+              },
+              "description": "Manually paste any two station UUIDs. Both must be on the same line."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Schedule by ID",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/schedules/{{schedule_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","schedules","{{schedule_id}}"]
+              },
+              "description": "Fetch a single schedule by UUID. Result is cached in Redis for 2 minutes."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🎫 Tickets",
+        "description": "Book, view, and cancel metro tickets. Only `customer` and `admin` roles can access these routes.\n\n**Cancellation Policy (BMRC):**\n- > 4 hours before departure → 75% refund\n- 1–4 hours before departure → 50% refund\n- < 1 hour before departure → No refund",
+        "item": [
+  
+          {
+            "name": "Book Ticket – 1 Passenger",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('ticket_id', res.data.id);",
+                    "  pm.collectionVariables.set('ticket_number', res.data.ticket_number);",
+                    "  console.log('✅ Ticket booked!');",
+                    "  console.log('Ticket Number: ' + res.data.ticket_number);",
+                    "  console.log('Fare: ₹' + res.data.fare);",
+                    "  console.log('Status: ' + res.data.status);",
+                    "  console.log('Valid Until: ' + res.data.valid_until);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"schedule_id\": \"{{schedule_id}}\",\n  \"passenger_count\": 1\n}"
+              },
+              "description": "Book a metro ticket. Deducts fare from wallet atomically.\n\n**Pre-requisites:**\n1. Wallet must have sufficient balance (run Wallet Top-up)\n2. Run a Schedule Search and save `{{schedule_id}}`\n\n**Max passengers per booking:** 6"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Book Ticket – 3 Passengers (Group)",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('ticket_id_group', res.data.id);",
+                    "  console.log('✅ Group ticket booked: ' + res.data.ticket_number);",
+                    "  console.log('Total fare for 3 pax: ₹' + res.data.fare);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"schedule_id\": \"{{schedule_id}}\",\n  \"passenger_count\": 3\n}"
+              },
+              "description": "Book for a group of 3. Fare = 3 × per-person fare."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get My Tickets",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets?page=1&page_size=10",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets"],
+                "query": [
+                  { "key": "page",      "value": "1" },
+                  { "key": "page_size", "value": "10" }
+                ]
+              },
+              "description": "Paginated list of the authenticated user's tickets, sorted by booking time (newest first)."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Ticket by ID",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets","{{ticket_id}}"]
+              },
+              "description": "Fetch a specific ticket by UUID. Customers can only see their own tickets."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Cancel Ticket",
+            "request": {
+              "method": "DELETE",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets","{{ticket_id}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"reason\": \"Change of travel plans\"\n}"
+              },
+              "description": "Cancel an active ticket. BMRC refund policy applied automatically:\n- >4h before departure → 75% refund to wallet\n- 1–4h before departure → 50% refund\n- <1h before departure → No refund\n\nSeats are restored to the schedule."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Cancel Group Ticket",
+            "request": {
+              "method": "DELETE",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets/{{ticket_id_group}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets","{{ticket_id_group}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"reason\": \"Emergency - family situation\"\n}"
+              },
+              "description": "Cancel the group ticket booked earlier."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🆘 SOS – Emergency Alerts",
+        "description": "Passenger safety feature. Any authenticated user can raise an SOS. Station managers acknowledge and resolve.\n\n**Alert Types:** `medical`, `security`, `fire`, `accident`, `harassment`, `other`\n**Lifecycle:** `pending → acknowledged → resolved`",
+        "item": [
+  
+          {
+            "name": "Raise SOS – Medical Emergency",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('sos_id', res.data.id);",
+                    "  console.log('🆘 SOS raised! ID: ' + res.data.id);",
+                    "  console.log('Status: ' + res.data.status);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/sos",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","sos"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"station_id\": \"{{station_id}}\",\n  \"alert_type\": \"medical\",\n  \"description\": \"Passenger feeling unwell and collapsed near the ticketing counter. Requires immediate medical assistance.\",\n  \"coach_number\": \"C3\",\n  \"is_anonymous\": false\n}"
+              },
+              "description": "Raise a medical emergency alert at a station.\n\n**station_id** is auto-set when you run 'Get All Stations'. Alternatively paste a UUID.\n\nThe SOS counter for that station is incremented in Redis so station managers are instantly notified."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Raise SOS – Security Threat (Anonymous)",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('sos_id2', res.data.id);",
+                    "  console.log('🆘 Anonymous SOS raised: ' + res.data.id);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/sos",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","sos"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"station_id\": \"{{station_id}}\",\n  \"alert_type\": \"security\",\n  \"description\": \"Suspicious bag left unattended near platform entrance. No one claiming it for the past 10 minutes.\",\n  \"coach_number\": \"\",\n  \"is_anonymous\": true\n}"
+              },
+              "description": "Anonymous security alert. `user_id` will be hidden from the response."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Raise SOS – Harassment",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('sos_id3', res.data.id);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/sos",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","sos"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"station_id\": \"{{station_id}}\",\n  \"alert_type\": \"harassment\",\n  \"description\": \"Passenger being verbally harassed by another commuter in coach D2. Requires RPF assistance.\",\n  \"coach_number\": \"D2\",\n  \"is_anonymous\": false\n}"
+              },
+              "description": "Report harassment to station security (RPF)."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get My SOS Alerts",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/sos/my?page=1&page_size=10",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","sos","my"],
+                "query": [
+                  { "key": "page",      "value": "1" },
+                  { "key": "page_size", "value": "10" }
+                ]
+              },
+              "description": "Get all SOS alerts raised by the logged-in user."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get SOS Alert by ID",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/sos/{{sos_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","sos","{{sos_id}}"]
+              },
+              "description": "Fetch full details of a specific SOS alert."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🛂 Manager – Train Management",
+        "description": "Station Manager and Admin only. Manage trains running on the metro network.\n\n**Auth:** Use `{{manager_token}}` or `{{admin_token}}` (run Login – Station Manager or Login – Admin first).",
+        "item": [
+  
+          {
+            "name": "Add New Train",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('train_id', res.data.id);",
+                    "  console.log('✅ Train created: ' + res.data.train_number);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/trains",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","trains"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"train_number\": \"BMRC-PL-101\",\n  \"line\": \"purple\",\n  \"capacity\": 975,\n  \"coaches\": 6\n}"
+              },
+              "description": "Add a new train to the Purple line fleet.\n\n**Lines:** `purple`, `green`\n**Standard BMRC config:** 6 coaches, 975 passengers capacity"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Add Train – Green Line",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/trains",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","trains"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"train_number\": \"BMRC-GL-101\",\n  \"line\": \"green\",\n  \"capacity\": 975,\n  \"coaches\": 6\n}"
+              },
+              "description": "Add a new train to the Green line."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "List All Trains",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{manager_token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/trains",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","trains"]
+              },
+              "description": "List all active trains across all lines."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "📅 Manager – Schedule Management",
+        "description": "Station Manager and Admin only. Create and update train schedules.",
+        "item": [
+  
+          {
+            "name": "Create Schedule – Majestic to Whitefield",
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res.success && res.data) {",
+                    "  pm.collectionVariables.set('new_schedule_id', res.data.id);",
+                    "  console.log('✅ Schedule created: ' + res.data.id);",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ],
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/schedules",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","schedules"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"train_id\": \"{{train_id}}\",\n  \"source_station_id\": \"{{purple_majestic_id}}\",\n  \"dest_station_id\": \"{{purple_whitefield_id}}\",\n  \"departure_time\": \"2026-03-15T09:30:00+05:30\",\n  \"arrival_time\": \"2026-03-15T10:15:00+05:30\",\n  \"platform\": \"1\"\n}"
+              },
+              "description": "Create a new scheduled train service.\n\n**Times must be in RFC3339 format with timezone** (IST = +05:30)\n\nCapacity is auto-set from the train's capacity.\n\nPre-requisites: Run 'Add New Train' and 'Get Purple Line Stations'."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Update Schedule – Mark Delayed",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/schedules/{{new_schedule_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","schedules","{{new_schedule_id}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"status\": \"delayed\",\n  \"delay_minutes\": 12,\n  \"platform\": \"2\"\n}"
+              },
+              "description": "Update a schedule's status. Useful for real-time passenger information.\n\n**Statuses:** `on_time`, `delayed`, `cancelled`, `arrived`\n\nChanges are broadcast by invalidating the Redis cache for this schedule."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Update Schedule – Mark Cancelled",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/schedules/{{new_schedule_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","schedules","{{new_schedule_id}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"status\": \"cancelled\",\n  \"delay_minutes\": 0\n}"
+              },
+              "description": "Cancel a train schedule. New bookings against this schedule will be rejected."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Update Schedule – Back On Time",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/schedules/{{new_schedule_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","schedules","{{new_schedule_id}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"status\": \"on_time\",\n  \"delay_minutes\": 0,\n  \"platform\": \"1\"\n}"
+              },
+              "description": "Restore a previously delayed schedule to on-time status."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🚪 Manager – Gate Operations",
+        "description": "Ticket validation at entry and exit gates.",
+        "item": [
+  
+          {
+            "name": "Validate Ticket at Entry Gate",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/tickets/validate",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","tickets","validate"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"ticket_number\": \"{{ticket_number}}\",\n  \"station_id\": \"{{purple_majestic_id}}\"\n}"
+              },
+              "description": "Validate a passenger ticket at the gate (entry or exit).\n\n**ticket_number** is auto-set when you Book a Ticket (e.g., `BMRC20260315123456`).\n\n**Behaviour:**\n- At source station → records entry time\n- At destination station → marks ticket as `used`, records exit time\n- Expired/cancelled/used → returns error"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Validate Ticket at Exit Gate",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/tickets/validate",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","tickets","validate"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"ticket_number\": \"{{ticket_number}}\",\n  \"station_id\": \"{{purple_whitefield_id}}\"\n}"
+              },
+              "description": "Validate at destination station. Marks the ticket as `used`."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "🆘 Manager – SOS Response",
+        "description": "Station managers handle emergency alerts raised by passengers.",
+        "item": [
+  
+          {
+            "name": "Get All Pending SOS Alerts",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{manager_token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/pending?page=1&page_size=20",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","pending"],
+                "query": [
+                  { "key": "page",      "value": "1" },
+                  { "key": "page_size", "value": "20" }
+                ]
+              },
+              "description": "Get all unacknowledged SOS alerts across the network, sorted oldest first (priority queue)."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Station-Specific SOS Alerts",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{manager_token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/stations/{{station_id}}/sos?page=1&page_size=10",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","stations","{{station_id}}","sos"],
+                "query": [
+                  { "key": "page",      "value": "1" },
+                  { "key": "page_size", "value": "10" }
+                ]
+              },
+              "description": "Get all SOS alerts for a specific station (all statuses)."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Get Station SOS – Pending Only",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{manager_token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/stations/{{station_id}}/sos?status=pending&page=1&page_size=10",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","stations","{{station_id}}","sos"],
+                "query": [
+                  { "key": "status",    "value": "pending" },
+                  { "key": "page",      "value": "1" },
+                  { "key": "page_size", "value": "10" }
+                ]
+              },
+              "description": "Filter station alerts by status. Statuses: `pending`, `acknowledged`, `resolved`."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Acknowledge SOS Alert",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/{{sos_id}}/acknowledge",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","{{sos_id}}","acknowledge"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"note\": \"Medical team and RPF personnel dispatched to the location. ETA 3 minutes.\"\n}"
+              },
+              "description": "Station manager acknowledges the SOS. Records manager ID and timestamp.\n\nStatus transitions: `pending → acknowledged`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Acknowledge SOS – Security Alert",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/{{sos_id2}}/acknowledge",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","{{sos_id2}}","acknowledge"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"note\": \"Bomb disposal squad and RPF alerted. Platform being evacuated as precaution.\"\n}"
+              },
+              "description": "Acknowledge the anonymous security SOS raised earlier."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Resolve SOS Alert",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/{{sos_id}}/resolve",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","{{sos_id}}","resolve"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"resolution_note\": \"Passenger was given first aid by the station's medical team. Ambulance called and passenger transferred to Manipal Hospital. Situation fully resolved.\"\n}"
+              },
+              "description": "Mark the SOS alert as fully resolved. Redis SOS counter for the station is cleared.\n\nStatus transitions: `pending/acknowledged → resolved`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Resolve SOS – Security Alert",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/{{sos_id2}}/resolve",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","{{sos_id2}}","resolve"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"resolution_note\": \"Bag identified as belonging to a commuter who was in the restroom. False alarm confirmed by CCTV review. Normal operations resumed.\"\n}"
+              },
+              "description": "Resolve the security alert."
+            },
+            "response": []
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "⚠️ Error Cases",
+        "description": "Test cases that demonstrate proper error responses and validation.",
+        "item": [
+  
+          {
+            "name": "Register – Duplicate Email (409)",
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/register", "host": ["{{base_url}}"], "path": ["api","v1","auth","register"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"ravi.kumar@example.com\",\n  \"phone\": \"9999111222\",\n  \"password\": \"SecurePass@123\"\n}"
+              },
+              "description": "Expected: `409 Conflict` with code `EMAIL_TAKEN`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Login – Wrong Password (401)",
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api","v1","auth","login"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"email\": \"ravi.kumar@example.com\",\n  \"password\": \"WrongPassword123\"\n}"
+              },
+              "description": "Expected: `401 Unauthorized` with message `Invalid email or password`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Access Protected Route – No Token (401)",
+            "request": {
+              "method": "GET",
+              "header": [],
+              "url": { "raw": "{{base_url}}/api/v1/auth/me", "host": ["{{base_url}}"], "path": ["api","v1","auth","me"] },
+              "description": "Expected: `401 Unauthorized` — Authorization header missing."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Customer Accessing Manager Route (403)",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/pending",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","pending"]
+              },
+              "description": "Customer token used on manager-only route.\n\nExpected: `403 Forbidden` — RBAC denial."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Book Ticket – Insufficient Wallet (422)",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/tickets", "host": ["{{base_url}}"], "path": ["api","v1","tickets"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"schedule_id\": \"{{schedule_id}}\",\n  \"passenger_count\": 6\n}"
+              },
+              "description": "Book 6 passengers without sufficient wallet balance.\n\nExpected: `422 Unprocessable Entity` with code `INSUFFICIENT_FUNDS`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Book Ticket – Invalid Schedule ID (404)",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/tickets", "host": ["{{base_url}}"], "path": ["api","v1","tickets"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"schedule_id\": \"00000000-0000-0000-0000-000000000000\",\n  \"passenger_count\": 1\n}"
+              },
+              "description": "Expected: `404 Not Found` — schedule doesn't exist."
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Cancel Already Cancelled Ticket (409)",
+            "request": {
+              "method": "DELETE",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/tickets/{{ticket_id}}",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","tickets","{{ticket_id}}"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"reason\": \"Trying to cancel again\"\n}"
+              },
+              "description": "Cancel a ticket that was already cancelled.\n\nExpected: `409 Conflict` with code `ALREADY_CANCELLED`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Search – Same Source and Destination (400)",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/schedules/search?source_station_id={{purple_majestic_id}}&dest_station_id={{purple_majestic_id}}&travel_date=2026-03-15",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","schedules","search"],
+                "query": [
+                  { "key": "source_station_id", "value": "{{purple_majestic_id}}" },
+                  { "key": "dest_station_id",   "value": "{{purple_majestic_id}}" },
+                  { "key": "travel_date",        "value": "2026-03-15" }
+                ]
+              },
+              "description": "Expected: `400 Bad Request` with code `SAME_STATION`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Resolve Already Resolved SOS (409)",
+            "request": {
+              "method": "PATCH",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{manager_token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/v1/manager/sos/{{sos_id}}/resolve",
+                "host": ["{{base_url}}"],
+                "path": ["api","v1","manager","sos","{{sos_id}}","resolve"]
+              },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"resolution_note\": \"Trying to resolve again after already resolved.\"\n}"
+              },
+              "description": "Expected: `409 Conflict` with code `ALREADY_RESOLVED`"
+            },
+            "response": []
+          },
+  
+          {
+            "name": "Wallet Top-up – Over Limit (400)",
+            "request": {
+              "method": "POST",
+              "header": [
+                { "key": "Authorization", "value": "Bearer {{token}}" },
+                { "key": "Content-Type",  "value": "application/json" }
+              ],
+              "url": { "raw": "{{base_url}}/api/v1/auth/wallet/topup", "host": ["{{base_url}}"], "path": ["api","v1","auth","wallet","topup"] },
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"amount\": 9999\n}"
+              },
+              "description": "Expected: `400 Bad Request` — max allowed top-up is ₹5000."
+            },
+            "response": []
+          }
+  
+        ]
+      }
+  
+    ]
+  }
+  
